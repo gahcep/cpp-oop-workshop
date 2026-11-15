@@ -29,7 +29,7 @@ Applies to any agent (or human) working in `cpp-oop-workshop/`.
 
 ## Style
 
-- Code, identifiers and code comments in English; user-facing docs in Russian.
+- Code, identifiers and code comments in English; all documentation in English.
 - Minimal diffs; no third-party libraries.
 
 ## Spec workflow (OpenSpec)

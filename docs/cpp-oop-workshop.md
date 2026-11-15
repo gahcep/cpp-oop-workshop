@@ -1,21 +1,35 @@
-# Практикум C++: как шаг за шагом написать `ByteBuffer`
+# C++ workshop: writing `ByteBuffer` step by step
 
-В начале `ByteBuffer` — два поля и несколько методов. Затем он получает собственное хранилище, учится копироваться и перемещаться, после чего мы передаём владение стандартной библиотеке. В конце исследуем виртуальные вызовы и ABI, обобщаем хранилище через шаблоны и добавляем фабрику на C++23.
+At the start `ByteBuffer` is two fields and a few methods. Then it gains its own
+storage, learns to copy and move, and finally we hand ownership to the standard
+library. At the end we examine virtual calls and the ABI, generalise the storage
+with templates and add a C++23 factory.
 
-**Как работать.** Начните с минимального примера ниже. В каждой фазе вносите изменения по одному: предскажите результат, соберите, запустите и сравните наблюдение с ожиданием. Полный листинг после шагов — рабочая контрольная версия. Если ведёте один `byte_buffer.cpp`, целиком заменяйте его содержимое при переходе к контрольной версии: каждый листинг содержит свой `main()`. Если ведёте отдельные файлы, используйте имена `stage01.cpp`–`stage10.cpp`. Фазы 7–8 — отдельные эксперименты с полиморфизмом; фаза 9 возвращается к модели значения из фазы 6.
+**How to work.** Start with the minimal example below. In every stage make one
+change at a time: predict the result, build, run and compare what you observe with
+what you expected. The full listing after the steps is a working reference version.
+If you keep a single `byte_buffer.cpp`, replace its entire contents when you move
+to the reference version: every listing has its own `main()`. If you keep separate
+files, use the names `stage01.cpp`–`stage10.cpp`. Stages 7–8 are separate
+polymorphism experiments; stage 9 returns to the value model from stage 6.
 
-Команды `make` предполагают, что вы находитесь в `/Users/user/Mentorship/cpp-oop-workshop` и используете `Makefile` из комплекта. Для одного файла на macOS достаточно:
+The `make` commands assume you are in `/Users/user/Mentorship/cpp-oop-workshop`
+and use the `Makefile` from the kit. For a single file on macOS the following is
+enough:
 
 ```bash
 clang++ -std=c++20 -O0 -g -Wall -Wextra -Wpedantic byte_buffer.cpp -o byte_buffer
 ./byte_buffer
 ```
 
-В фазе 10 замените `-std=c++20` на `-std=c++23`. Для лабораторных проверок не задавайте `-DNDEBUG`: он отключает `assert`.
+In stage 10, replace `-std=c++20` with `-std=c++23`. For the lab checks do not set
+`-DNDEBUG`: it disables `assert`.
 
-## Минимальная точка входа
+## Minimal entry point
 
-Сохраните этот код как `byte_buffer.cpp` и запустите командой выше. Пока поля публичные, поэтому можно сразу создать объект с двумя значениями и сравнить размеры объекта и его полей. Затем перейдите к фазе 1.
+Save this code as `byte_buffer.cpp` and run it with the command above. The fields
+are public for now, so you can create an object with two values straight away and
+compare the size of the object with the size of its fields. Then move on to stage 1.
 
 <!-- source: starter.cpp -->
 ```cpp
@@ -36,24 +50,36 @@ int main() {
 }
 ```
 
-## Фаза 01. Простой класс и его представление
+## Stage 01. A simple class and its representation
 
-**Цель.** Начните с двух полей и выведите `sizeof`. Пока `ByteBuffer` описывает данные; памяти под полезную нагрузку у него нет.
+**Goal.** Start with two fields and print `sizeof`. For now `ByteBuffer` describes
+data; it has no memory for a payload.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Объявите `BufferRecord` с публичными полями и создайте его как `BufferRecord{7, 100}`. Затем используйте те же типы полей в `class ByteBuffer` с закрытым состоянием.
-2. Инициализируйте поля через `{}`. Добавьте `byte_count() const`, общий `static constexpr` предел и `set_byte_count()`: число выше предела должно отклоняться без изменения предыдущего значения.
-3. Добавьте две перегрузки `identifier()` для обычного и `const` объекта. Оставьте доступ к `count_` через проверяющий метод. Объясните, почему такой же изменяемый доступ к `count_` нарушил бы инвариант.
-4. В `main()` проверьте инвариант. Затем выведите размер, выравнивание и адреса полей, добавьте `static_assert` для свойств типов и вынесите определение `byte_count()` из класса для анализа символов.
+1. Declare `BufferRecord` with public fields and create it as `BufferRecord{7, 100}`.
+   Then use the same field types in `class ByteBuffer` with private state.
+2. Initialize the fields through `{}`. Add `byte_count() const`, a shared
+   `static constexpr` limit and `set_byte_count()`: a number above the limit must be
+   rejected without changing the previous value.
+3. Add two `identifier()` overloads, for an ordinary and a `const` object. Keep
+   access to `count_` behind a checking method. Explain why the same mutable access
+   to `count_` would break the invariant.
+4. In `main()` check the invariant. Then print the size, the alignment and the field
+   addresses, add `static_assert`s for the type properties and move the definition of
+   `byte_count()` out of the class for symbol analysis.
 
-**Запуск:** `make CXX=clang++ run-01`
+**Run:** `make CXX=clang++ run-01`
 
-**Ожидаемый результат.** После принятия `100` и отказа для `4097` размер остаётся `100`. В типичной 64-битной конфигурации `sizeof(ByteBuffer) == 16`, выравнивание — `8`, а смещение счётчика — `8`; проверьте результат на своей машине.
+**Expected result.** After accepting `100` and rejecting `4097` the size stays
+`100`. In a typical 64-bit configuration `sizeof(ByteBuffer) == 16`, the alignment
+is `8` and the counter's offset is `8`; check the result on your machine.
 
-**Для обсуждения.** Поменяйте порядок полей и предскажите, где окажется padding. Почему `BufferRecord` — агрегат, а `ByteBuffer` при этом может быть standard-layout и trivially copyable?
+**For discussion.** Swap the field order and predict where the padding goes. Why is
+`BufferRecord` an aggregate while `ByteBuffer` can still be standard-layout and
+trivially copyable?
 
-**Полный пример: `stage01.cpp`**
+**Full example: `stage01.cpp`**
 
 <!-- source: stage01.cpp -->
 ```cpp
@@ -116,23 +142,31 @@ int main() {
 }
 ```
 
-## Фаза 02. Конструкторы, explicit и порядок инициализации
+## Stage 02. Constructors, explicit and initialization order
 
-**Цель.** Перенесите проверку начального количества байт в конструктор. Ошибочный параметр теперь означает, что объект не будет создан.
+**Goal.** Move the initial byte-count check into a constructor. An invalid
+parameter now means the object is never created.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Добавьте `explicit ByteBuffer(std::size_t)` и инициализируйте `count_` в списке инициализации через проверяющую функцию.
-2. Добавьте конструктор без аргументов, делегирующий в конструктор с размером `0`. Сравните прямую и копирующую инициализацию.
-3. Временно добавьте два поля `Trace`, которые печатают сообщения при создании и уничтожении. Создайте два корректных объекта в блоке, затем попробуйте создать объект с размером `4097`.
+1. Add `explicit ByteBuffer(std::size_t)` and initialize `count_` in the
+   mem-initializer list through the checking function.
+2. Add a constructor without arguments that delegates to the size constructor with
+   `0`. Compare direct and copy initialization.
+3. Temporarily add two `Trace` fields that print messages on creation and
+   destruction. Create two valid objects in a block, then try to create an object
+   with size `4097`.
 
-**Запуск:** `make CXX=clang++ run-02`
+**Run:** `make CXX=clang++ run-02`
 
-**Ожидаемый результат.** Поля `Trace` создаются в порядке объявления и уничтожаются в обратном. Если проверка размера выбрасывает исключение, оба уже созданных `Trace` уничтожаются, а тело конструктора буфера не выполняется.
+**Expected result.** `Trace` fields are created in declaration order and destroyed
+in reverse. If the size check throws, both already constructed `Trace` objects are
+destroyed and the constructor body of the buffer never runs.
 
-**Для обсуждения.** Почему `ByteBuffer b{16};` допустимо, а `ByteBuffer b = 16;` — нет? Какие подобъекты уже существуют к моменту ошибки и почему?
+**For discussion.** Why is `ByteBuffer b{16};` allowed while `ByteBuffer b = 16;` is
+not? Which subobjects exist by the time of the error, and why?
 
-**Полный пример: `stage02.cpp`**
+**Full example: `stage02.cpp`**
 
 <!-- source: stage02.cpp -->
 ```cpp
@@ -188,23 +222,31 @@ int main() {
 }
 ```
 
-## Фаза 03. Владение памятью и RAII
+## Stage 03. Memory ownership and RAII
 
-**Цель.** Замените описатель на буфер, который действительно владеет байтами. С этого этапа идентификатор и учебный предел 4096 не нужны: фокус смещается на владение.
+**Goal.** Replace the descriptor with a buffer that really owns bytes. From this
+stage on the identifier and the teaching 4096 limit are unnecessary: the focus
+shifts to ownership.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Добавьте `size_` и `data_`. Для ненулевого размера выделите массив `std::byte[]`, для нулевого оставьте указатель `nullptr`.
-2. Освободите массив в деструкторе через `delete[]`. Удалите копирующий конструктор и копирующее присваивание, пока не определили глубокое копирование.
-3. Добавьте минимальный доступ по индексу. Зафиксируйте его предусловие: индекс меньше размера. В `main()` запишите байт и прочитайте его обратно.
+1. Add `size_` and `data_`. For a non-zero size allocate a `std::byte[]` array; for
+   zero keep the pointer `nullptr`.
+2. Release the array in the destructor with `delete[]`. Delete the copy constructor
+   and copy assignment until deep copying is defined.
+3. Add minimal indexed access. State its precondition: the index is smaller than the
+   size. In `main()` write a byte and read it back.
 
-**Запуск:** `make CXX=clang++ run-03`
+**Run:** `make CXX=clang++ run-03`
 
-**Ожидаемый результат.** Буфер из четырёх байт хранит записанное значение; пустой буфер не выделяет массив. Копирование не компилируется.
+**Expected result.** A four-byte buffer keeps the written value; an empty buffer
+allocates no array. Copying does not compile.
 
-**Для обсуждения.** Нарисуйте два объекта после гипотетического копирования поля `data_`. Какой адрес попал бы в оба объекта и что произошло бы при их уничтожении?
+**For discussion.** Draw two objects after a hypothetical copy of the `data_` field.
+Which address would end up in both objects, and what would happen when they are
+destroyed?
 
-**Полный пример: `stage03.cpp`**
+**Full example: `stage03.cpp`**
 
 <!-- source: stage03.cpp -->
 ```cpp
@@ -243,23 +285,30 @@ int main() {
 }
 ```
 
-## Фаза 04. Глубокое копирование и гарантия при исключении
+## Stage 04. Deep copying and the exception guarantee
 
-**Цель.** Разрешите копирование: каждый объект должен владеть отдельным массивом.
+**Goal.** Allow copying: each object must own a separate array.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Добавьте копирующий конструктор: выделите новый массив того же размера и скопируйте байты. Сохраните деструктор из фазы 3.
-2. Добавьте `swap() noexcept`, который меняет местами размер и указатель. Для копирующего присваивания сначала создайте временную копию, затем обменяйте её состояние с целевым объектом.
-3. В учебной функции выделения памяти добавьте однократный управляемый сбой `std::bad_alloc`. Проверьте независимость копий, успешное присваивание и состояние цели при сбое.
+1. Add a copy constructor: allocate a new array of the same size and copy the bytes.
+   Keep the destructor from stage 3.
+2. Add `swap() noexcept`, which exchanges the size and the pointer. For copy
+   assignment create a temporary copy first, then exchange its state with the target.
+3. In the teaching allocation function add a one-shot controlled failure
+   `std::bad_alloc`. Check the independence of the copies, a successful assignment
+   and the state of the target on failure.
 
-**Запуск:** `make CXX=clang++ run-04`
+**Run:** `make CXX=clang++ run-04`
 
-**Ожидаемый результат.** Если источник содержит `7`, а цель — `9`, то после неудачного присваивания цель по-прежнему содержит `9`. После успешного присваивания она содержит `7`.
+**Expected result.** If the source contains `7` and the target `9`, after a failed
+assignment the target still contains `9`. After a successful assignment it contains
+`7`.
 
-**Для обсуждения.** В какой строке операция меняет целевой объект? Кто освобождает старый массив цели после успешного обмена?
+**For discussion.** On which line does the operation change the target object? Who
+frees the target's old array after a successful exchange?
 
-**Полный пример: `stage04.cpp`**
+**Full example: `stage04.cpp`**
 
 <!-- source: stage04.cpp -->
 ```cpp
@@ -328,23 +377,32 @@ int main() {
 }
 ```
 
-## Фаза 05. Перемещение и Rule of Five
+## Stage 05. Moves and the Rule of Five
 
-**Цель.** Сохраните глубокое копирование и добавьте перенос владения без выделения нового массива.
+**Goal.** Keep deep copying and add ownership transfer without allocating a new
+array.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Добавьте перемещающий конструктор. Через `std::exchange` заберите указатель и размер, а источник переведите в пустое состояние.
-2. Добавьте перемещающее присваивание: переместите источник во временный объект и обменяйтесь с ним состоянием. Обработайте случай присваивания самому себе.
-3. Пометьте обе операции `noexcept`, проверьте это через type traits. Сравните адрес выделенного массива до и после переноса и попробуйте расширить `std::vector<ByteBuffer>`.
+1. Add a move constructor. Take the pointer and the size through `std::exchange` and
+   put the source into the empty state.
+2. Add move assignment: move the source into a temporary object and exchange state
+   with it. Handle assigning an object to itself.
+3. Mark both operations `noexcept` and check this with type traits. Compare the
+   address of the allocated array before and after the transfer and try to grow a
+   `std::vector<ByteBuffer>`.
 
-**Запуск:** `make CXX=clang++ run-05`
+**Run:** `make CXX=clang++ run-05`
 
-**Ожидаемый результат.** После переноса новый владелец хранит исходный адрес, старый владелец пуст. При расширении вектора содержимое сохраняется; для наблюдения выбора операции добавьте трассировку копирующего и перемещающего конструкторов.
+**Expected result.** After a move the new owner holds the original address and the
+old owner is empty. When the vector grows the contents are preserved; add tracing to
+the copy and move constructors to observe which operation is chosen.
 
-**Для обсуждения.** Что именно делает `std::move`? Какие действия выполняет сам конструктор? Как изменится наблюдаемое поведение `vector::reserve`, если разрешить выбрасывать исключение из перемещающего конструктора?
+**For discussion.** What exactly does `std::move` do? What does the constructor
+itself do? How does the observed behaviour of `vector::reserve` change if the move
+constructor is allowed to throw?
 
-**Полный пример: `stage05.cpp`**
+**Full example: `stage05.cpp`**
 
 <!-- source: stage05.cpp -->
 ```cpp
@@ -419,23 +477,32 @@ int main() {
 }
 ```
 
-## Фаза 06. Rule of Zero и заимствованный доступ
+## Stage 06. Rule of Zero and borrowed access
 
-**Цель.** Замените ручное владение на `std::vector<std::byte>` и отдайте клиентам представление `std::span`.
+**Goal.** Replace manual ownership with `std::vector<std::byte>` and give clients a
+`std::span` view.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Удалите указатель, отдельный размер и все пять написанных вручную операций. Храните только `std::vector<std::byte>` и получайте размер из него.
-2. Добавьте проверяемый `at()`, `operator==` и перегрузки `bytes()` для изменяемого и константного объектов. Значения копируются вместе с вектором; `span` лишь ссылается на их хранилище.
-3. Ограничьте выдачу ссылок и представлений объектами lvalue. Объявите перегрузку `const &&` с `= delete` и добавьте проверку, что вызов `bytes()` на временном объекте недоступен.
+1. Delete the pointer, the separate size and all five hand-written operations. Store
+   only a `std::vector<std::byte>` and derive the size from it.
+2. Add a checked `at()`, `operator==` and `bytes()` overloads for mutable and const
+   objects. Values are copied together with the vector; a `span` only refers to their
+   storage.
+3. Restrict references and views to lvalue objects. Declare the `const &&` overload
+   with `= delete` and add a check that `bytes()` cannot be called on a temporary
+   object.
 
-**Запуск:** `make CXX=clang++ run-06`
+**Run:** `make CXX=clang++ run-06`
 
-**Ожидаемый результат.** Изменение байта через представление копии не меняет оригинал. Попытка получить `span` из временного буфера отвергается компилятором.
+**Expected result.** Changing a byte through a view of the copy does not change the
+original. An attempt to get a `span` from a temporary buffer is rejected by the
+compiler.
 
-**Для обсуждения.** Когда представление может стать недействительным даже после корректного вызова на lvalue? Что меняется при уничтожении владельца или замене его хранилища?
+**For discussion.** When can a view become invalid even after a correct call on an
+lvalue? What changes when the owner is destroyed or its storage is replaced?
 
-**Полный пример: `stage06.cpp`**
+**Full example: `stage06.cpp`**
 
 <!-- source: stage06.cpp -->
 ```cpp
@@ -479,23 +546,32 @@ int main() {
 }
 ```
 
-## Фаза 07. Абстрактный интерфейс и виртуальные вызовы
+## Stage 07. Abstract interface and virtual calls
 
-**Цель.** Откройте отдельный эксперимент: общий интерфейс для владеющего буфера и представления на внешнюю память.
+**Goal.** Open a separate experiment: a common interface for an owning buffer and a
+view over external memory.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Объявите `IBuffer` с чисто виртуальными `bytes()` и `clone()`, публичным виртуальным деструктором и запретом обычного копирования.
-2. Реализуйте `MemoryBuffer` на векторе и `BorrowedBuffer` на `span`. Используйте `override` для проверки сигнатур и `final` для конкретных реализаций.
-3. Определите контракт `clone()`: результат всегда владеет снимком байтов. Через `std::unique_ptr<IBuffer>` вызовите `clone()` и измените исходную внешнюю память.
+1. Declare `IBuffer` with pure virtual `bytes()` and `clone()`, a public virtual
+   destructor and a ban on ordinary copying.
+2. Implement `MemoryBuffer` on a vector and `BorrowedBuffer` on a span. Use `override`
+   to check the signatures and `final` for the concrete implementations.
+3. Define the contract of `clone()`: the result always owns a snapshot of the bytes.
+   Through `std::unique_ptr<IBuffer>` call `clone()` and change the original external
+   memory.
 
-**Запуск:** `make CXX=clang++ run-07`
+**Run:** `make CXX=clang++ run-07`
 
-**Ожидаемый результат.** Заимствованный буфер видит новое значение `7`, а владеющий снимок сохраняет прежнее `42`. Внешняя память в примере живёт дольше объекта, который её заимствует.
+**Expected result.** The borrowed buffer sees the new value `7`, while the owning
+snapshot keeps the previous `42`. The external memory in the example outlives the
+object that borrows it.
 
-**Для обсуждения.** Почему копирование через `clone()` здесь может изменить конкретный тип? Зачем деструктор интерфейса виртуальный при удалении через `std::unique_ptr<IBuffer>`?
+**For discussion.** Why can copying through `clone()` change the concrete type here?
+Why is the interface destructor virtual when deleting through
+`std::unique_ptr<IBuffer>`?
 
-**Полный пример: `stage07.cpp`**
+**Full example: `stage07.cpp`**
 
 <!-- source: stage07.cpp -->
 ```cpp
@@ -556,23 +632,33 @@ int main() {
 }
 ```
 
-## Фаза 08. RTTI, ромб наследования и ABI
+## Stage 08. RTTI, the inheritance diamond and the ABI
 
-**Цель.** Постройте отдельный эксперимент с подобъектами: эту иерархию не требуется переносить в прикладной буфер.
+**Goal.** Build a separate experiment with subobjects: this hierarchy is not meant
+to be carried into the application buffer.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Создайте общий виртуальный базовый класс `BufferIdentity`, интерфейсы `Readable` и `Writable` и реализующий их `ByteBuffer`.
-2. Сравните адреса полного объекта и его базовых подобъектов. Проверьте боковое приведение `dynamic_cast<Writable*>(reader)` и получение адреса полного объекта через `dynamic_cast<void*>`.
-3. Вынесите деструктор из определения класса, оставьте отдельную функцию `dispatch()` и исследуйте её вызов. Найдите таблицы, RTTI, VTT и функции корректировки `this` инструментами своей платформы.
+1. Create a common virtual base class `BufferIdentity`, the interfaces `Readable` and
+   `Writable`, and a `ByteBuffer` that implements them.
+2. Compare the addresses of the complete object and its base subobjects. Check the
+   side cast `dynamic_cast<Writable*>(reader)` and obtaining the complete object's
+   address through `dynamic_cast<void*>`.
+3. Move the destructor out of the class definition, keep a separate `dispatch()`
+   function and study its call. Find the tables, RTTI, VTT and `this`-adjusting
+   functions with your platform's tools.
 
-**Запуск:** `make CXX=clang++ run-08`
+**Run:** `make CXX=clang++ run-08`
 
-**Ожидаемый результат.** Обе ветви дают доступ к одному `BufferIdentity`. Адреса базовых указателей могут различаться. На проверенной сборке Linux x86-64 видны construction vtables, VTT и thunks.
+**Expected result.** Both branches give access to the same `BufferIdentity`. The base
+pointer addresses may differ. On the tested Linux x86-64 build, construction
+vtables, the VTT and thunks are visible.
 
-**Для обсуждения.** Что гарантирует язык, а что показывает конкретный ABI? Почему функция, получившая указатель на `Writable`, иногда должна скорректировать `this` перед вызовом реализации?
+**For discussion.** What does the language guarantee, and what does a particular ABI
+show? Why does a function that receives a `Writable*` sometimes have to adjust
+`this` before calling the implementation?
 
-**Полный пример: `stage08.cpp`**
+**Full example: `stage08.cpp`**
 
 <!-- source: stage08.cpp -->
 ```cpp
@@ -628,23 +714,33 @@ int main() {
 }
 ```
 
-## Фаза 09. Шаблон, concepts и политика хранения
+## Stage 09. Templates, concepts and a storage policy
 
-**Цель.** Вернитесь к value type. Вынесите тип элемента и способ хранения в параметры `BasicBuffer`.
+**Goal.** Return to the value type. Move the element type and the storage strategy
+into the parameters of `BasicBuffer`.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Опишите `ContiguousStorage`: у хранилища должны быть подходящие `data()` и `size()`. Концепт проверяет сигнатуры; непрерывность и корректность хранилища остаются частью его контракта.
-2. Добавьте шаблонный конструктор с `std::forward`, ограничением `std::constructible_from` и условным `noexcept`. Сделайте операции доступа `constexpr`, где это допускает выбранное хранилище.
-3. Проверьте фиксированный буфер на `std::array` через `static_assert`, затем создайте динамический вариант на `std::vector`.
+1. Describe `ContiguousStorage`: the storage must have suitable `data()` and
+   `size()`. The concept checks the signatures; contiguity and correctness of the
+   storage remain part of its contract.
+2. Add a template constructor with `std::forward`, a `std::constructible_from`
+   constraint and conditional `noexcept`. Make the access operations `constexpr` where
+   the chosen storage allows it.
+3. Check a fixed buffer over `std::array` with `static_assert`, then create a dynamic
+   variant over `std::vector`.
 
-**Запуск:** `make CXX=clang++ run-09`
+**Run:** `make CXX=clang++ run-09`
 
-**Ожидаемый результат.** Для `array` размер задан типом и проверяется в compile time; для `vector` он передаётся при создании. Попытка подставить хранилище без `data()` не удовлетворяет ограничению.
+**Expected result.** For `array` the size is fixed by the type and checked at compile
+time; for `vector` it is passed at creation. An attempt to substitute a storage
+without `data()` does not satisfy the constraint.
 
-**Для обсуждения.** Что концепт может проверить, а что приходится обещать в контракте? Почему `constexpr` разрешает вычисление при компиляции, но не требует его для каждого вызова?
+**For discussion.** What can a concept check, and what has to be promised in the
+contract? Why does `constexpr` allow evaluation at compile time without requiring it
+for every call?
 
-**Полный пример: `stage09.cpp`**
+**Full example: `stage09.cpp`**
 
 <!-- source: stage09.cpp -->
 ```cpp
@@ -698,23 +794,35 @@ int main() {
 }
 ```
 
-## Фаза 10. C++23: фабрика и явные ошибки
+## Stage 10. C++23: a factory and explicit errors
 
-**Цель.** Используйте простой формат кадра: первый байт задаёт длину, остальные — полезную нагрузку. Фабрика проверяет кадр и создаёт владеющий `ByteBuffer`.
+**Goal.** Use a simple frame format: the first byte gives the length, the remaining
+bytes are the payload. The factory validates the frame and creates an owning
+`ByteBuffer`.
 
-**Что добавить по шагам:**
+**What to add, step by step:**
 
-1. Объявите `ParseError` и фабрику с результатом `std::expected<ByteBuffer, ParseError>`. Сначала проверьте пустой кадр, затем совпадение длины. Только после проверок копируйте данные в вектор.
-2. Объедините const/nonconst доступ через explicit object parameter, если компилятор его поддерживает. Для остальных компиляторов оставьте перегрузки из фазы 6. В обоих вариантах представление выдаётся для lvalue.
-3. Изучите `if consteval` на функции чтения одного байта. Две ветви в учебном примере дают одинаковое значение; `static_assert` проверяет вычисление при компиляции. Сравните его с вызовом, получающим данные во время исполнения.
+1. Declare `ParseError` and a factory with the result
+   `std::expected<ByteBuffer, ParseError>`. Check an empty frame first, then the
+   length match. Only after the checks copy the data into the vector.
+2. Unify const/non-const access through the explicit object parameter if the compiler
+   supports it. For other compilers keep the overloads from stage 6. In both variants
+   the view is provided for lvalues.
+3. Study `if consteval` on a function that reads one byte. The two branches in the
+   teaching example produce the same value; `static_assert` checks the compile-time
+   evaluation. Compare it with a call that receives data at run time.
 
-**Запуск:** `make CXX=clang++ run-10`
+**Run:** `make CXX=clang++ run-10`
 
-**Ожидаемый результат.** Кадр `[2, 7, 9]` даёт буфер из двух байт, кадр `[2, 7]` — `length_mismatch`. Добавьте проверку пустого кадра (`missing_length`) и кадра `[0]` (успешный пустой буфер).
+**Expected result.** The frame `[2, 7, 9]` yields a two-byte buffer, the frame
+`[2, 7]` yields `length_mismatch`. Add a check for an empty frame
+(`missing_length`) and for the frame `[0]` (a successful empty buffer).
 
-**Для обсуждения.** Почему `std::expected` описывает ошибки формата, но не предотвращает `std::bad_alloc` при создании вектора? В каком случае отдельные ветви `if consteval` были бы полезны в реальном проекте?
+**For discussion.** Why does `std::expected` describe format errors but not prevent
+`std::bad_alloc` when the vector is created? When would separate `if consteval`
+branches be useful in a real project?
 
-**Полный пример: `stage10.cpp`**
+**Full example: `stage10.cpp`**
 
 <!-- source: stage10.cpp -->
 ```cpp
@@ -781,9 +889,9 @@ int main() {
 }
 ```
 
-## Как исследовать символы и виртуальный вызов
+## Inspecting symbols and the virtual call
 
-Для фаз 1 и 8 на macOS:
+For stages 1 and 8 on macOS:
 
 ```bash
 make CXX=clang++ run-01 run-08
@@ -793,12 +901,22 @@ otool -tvV build/stage08
 lldb build/stage08
 ```
 
-В LLDB выполните `breakpoint set -n dispatch`, `run` и `disassemble --frame`. На Linux вместо `otool` используйте `objdump -dC build/stage08`. Сравнивая `-O0` и `-O2`, собирайте в разные каталоги. В `dispatch(const Readable&)` конкретный тип не известен из сигнатуры; в месте вызова компилятор иногда может вывести его и убрать косвенный вызов. На macOS и Linux формат объектных файлов и представление имён в инструментах могут различаться.
+In LLDB run `breakpoint set -n dispatch`, `run` and `disassemble --frame`. On Linux,
+use `objdump -dC build/stage08` instead of `otool`. To compare `-O0` and `-O2`,
+build into different directories. In `dispatch(const Readable&)` the concrete type is
+not known from the signature; at the call site the compiler can sometimes deduce it
+and remove the indirect call. On macOS and Linux the object-file format and the
+representation of names in the tools may differ.
 
 ```bash
 make CXX=clang++ BUILD=build-opt CXXFLAGS='-O2 -g -Wall -Wextra -Wpedantic' run-08
 ```
 
-Если фаза 10 не компилируется на Apple Clang, проверьте версию компилятора и наличие `<expected>`. Инструкции по настройке LLVM есть в `README.md` комплекта. Успешная сборка фаз 1–9 ещё не подтверждает поддержку C++23.
+If stage 10 does not compile with Apple Clang, check the compiler version and the
+presence of `<expected>`. LLVM setup instructions are in the kit's `README.md`. A
+successful build of stages 1–9 does not yet confirm C++23 support.
 
-**Итоговое задание.** Реализуйте фабрику фазы 10 для value type из фазы 6. Добавьте тесты на пустой ввод, пустую полезную нагрузку, корректный кадр и неверную длину. Для каждого возвращаемого `span` укажите владельца и момент, после которого им больше нельзя пользоваться. Иерархии фаз 7–8 оставьте отдельными примерами для исследования ABI.
+**Final assignment.** Implement the stage 10 factory for the value type from stage 6.
+Add tests for empty input, an empty payload, a correct frame and a wrong length. For
+every returned `span` state its owner and the moment after which it may no longer be
+used. Leave the hierarchies of stages 7–8 as separate examples for studying the ABI.

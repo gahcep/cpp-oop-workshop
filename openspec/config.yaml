@@ -5,7 +5,7 @@ context: |
   assignment. Stages 01-09 build with C++20, stages 10-11 with C++23.
   Build and test everything with `make CXX=clang++ check`.
   Never add -DNDEBUG: the tests are asserts and must stay live.
-  Code, identifiers and code comments are English; user-facing docs are Russian.
+  Code, identifiers and code comments are English; all documentation is English.
 
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.

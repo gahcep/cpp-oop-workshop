@@ -32,6 +32,18 @@ Applies to any agent (or human) working in `cpp-oop-workshop/`.
 - Code, identifiers and code comments in English; user-facing docs in Russian.
 - Minimal diffs; no third-party libraries.
 
+## Spec workflow (OpenSpec)
+
+- Every non-trivial change starts as an OpenSpec change folder:
+  `openspec/changes/<change-id>/` with `proposal.md`, `specs/` deltas,
+  `design.md`, and `tasks.md`.
+- Loop: propose -> the user reviews the artifacts -> apply -> the user reviews
+  the diff -> commit -> archive. Never run apply before the proposal is approved.
+- `openspec/specs/` is the current truth; archived changes stay under
+  `openspec/changes/archive/`.
+- Skills live in `.agents/skills/openspec-*`; run `openspec update` after
+  upgrading the CLI.
+
 ## Review
 
 - Keep changes focused and small; the PR/MR description states what changed, how
